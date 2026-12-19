@@ -1,5 +1,6 @@
 // Plays the score Verovio has loaded, with a small built-in synth.
 export class Player {
+  instrument = 'triangle'
   notes = [] // {id, t, dur (ms), pitch (MIDI)}
   #timer = null
   #context = null
@@ -34,13 +35,21 @@ export class Player {
     const context = this.#context
     const osc = context.createOscillator()
     const gain = context.createGain()
-    osc.type = 'triangle'
+    const brass = this.instrument === 'brass'
+    osc.type = brass ? 'sawtooth' : this.instrument === 'sine' ? 'sine' : 'triangle'
     osc.frequency.value = 440 * 2 ** ((pitch - 69) / 12)
     gain.gain.setValueAtTime(0, when)
-    gain.gain.linearRampToValueAtTime(0.3, when + 0.01)
+    gain.gain.linearRampToValueAtTime(brass ? 0.12 : 0.25, when + 0.01)
     gain.gain.exponentialRampToValueAtTime(0.06, when + Math.max(seconds, 0.05))
     gain.gain.linearRampToValueAtTime(0, when + Math.max(seconds, 0.05) + 0.06)
-    osc.connect(gain).connect(this.#master)
+    if (brass) {
+      const filter = context.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.value = 2200
+      osc.connect(filter).connect(gain)
+    } else osc.connect(gain)
+    gain.connect(this.#master)
+    osc.onended = () => gain.disconnect()
     osc.start(when)
     osc.stop(when + seconds + 0.1)
   }

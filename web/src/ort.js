@@ -1,7 +1,7 @@
 // The three recognition networks on onnxruntime-web, behind the two calls the Python side
 // needs (see py/ort_shim.py). Used inside the recognition worker where the browser has
 // WebAssembly JSPI, and in a worker of its own (ort.worker.js) where it has not.
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/'
+
 const MODELS = ['segnet', 'encoder', 'decoder']
 
 let ort
@@ -10,8 +10,14 @@ const kept = new Map() // outputs which stay here: the decoder's cache, fed back
 
 /** Fetch with byte progress, kept in the Cache API so that it downloads once. */
 export async function cached(url, onBytes = () => {}) {
-  const cache = await caches.open('omr-assets-v1')
-  let res = await cache.match(url)
+  let cache
+  let res
+  try {
+    cache = await globalThis.caches?.open('omr-assets-v1')
+    res = await cache?.match(url)
+  } catch {
+    // Cache Storage is optional: private sessions and full quotas must not prevent reading.
+  }
   if (!res) {
     res = await fetch(url)
     if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`)
@@ -25,7 +31,7 @@ export async function cached(url, onBytes = () => {}) {
       onBytes((got += value.length), total)
     }
     const blob = new Blob(chunks)
-    await cache.put(url, new Response(blob))
+    try { await cache?.put(url, new Response(blob)) } catch { /* quota or disabled storage */ }
     return blob.arrayBuffer()
   }
   return res.arrayBuffer()
@@ -33,6 +39,9 @@ export async function cached(url, onBytes = () => {}) {
 
 /** Download the models from `base` and start them. onProgress(bytes done, bytes in all). */
 export async function load(base, onProgress) {
+  const ORT = import.meta.env.VITE_SUEPRA_SELF_HOSTED === '1'
+    ? new URL('runtime/ort/', base).href
+    : 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/'
   ort = await import(/* @vite-ignore */ ORT + 'ort.wasm.min.mjs')
   ort.env.wasm.wasmPaths = ORT
   // Threads need shared memory; phones get fewer, each costs memory.

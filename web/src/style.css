@@ -75,3 +75,42 @@ body.no-scan #scan { display: none; }
   #scan { flex: 0 0 34%; border-right: 0; border-bottom: 1px solid var(--line); }
   #title { display: none; }
 }
+
+/* SUEPRA interface: big initial actions and a compact editing toolbar. */
+:root {
+  --bg: #edf1eb; --panel: #fbfcf8; --ink: #142820; --muted: #4d6358;
+  --line: #cbd6cd; --accent: #075c3e; --accent-ink: #fff; --play: #235cca;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #101b16; --panel: #192921; --ink: #e4efe6; --muted: #a8c0b1; --line: #3a5346; --accent: #7ce3af; --accent-ink: #11251a; --play: #709fff; }
+}
+header { padding: 12px clamp(12px, 3vw, 28px); }
+.brand { font: 800 18px/1 system-ui, sans-serif; letter-spacing: .18em; }
+#start { text-align: center; overflow: auto; justify-content: safe center; }
+.intro { max-width: 620px; }
+.intro h1 { margin: 4px 0 12px; font: 500 clamp(3rem, 8vw, 5.5rem)/.94 Georgia, serif; letter-spacing: -.055em; }
+.intro p { margin: 0; color: var(--muted); }
+.intro .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: .2em; font-weight: 750; }
+#drop { width: min(480px, 100%); padding: 20px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); }
+#drop strong { font: 700 16px/1.3 system-ui, sans-serif; }
+#drop span { color: inherit; opacity: .9; white-space: normal; }
+#drop:hover, .dragging #drop { box-shadow: 0 0 0 3px var(--line); }
+.start-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.notes { max-width: 480px; font-size: 13px; }
+.credits { font-size: 11px; }
+button, select { min-height: 36px; }
+select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.instrument { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+#play { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+#save-xml { background: var(--panel); border-color: var(--line); color: var(--ink); }
+@media (max-width: 800px) {
+  body[data-view=work] header { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .tools { gap: 5px; }
+  .tools .gap, .tools .grow { display: none; }
+  .instrument, .tempo { font-size: 13px; }
+  #work #scan { flex-basis: 29%; }
+  #scan, #score { padding: 8px; }
+  #inspector { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 6px 8px max(6px, env(safe-area-inset-bottom)); }
+  #inspector > * { flex: 0 0 auto; }
+  button { min-height: 39px; }
+}

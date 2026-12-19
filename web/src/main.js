@@ -17,11 +17,15 @@ if (typeof WebAssembly.Suspending !== 'function' || query.has('nojspi')) {
   bridgePort = channel.port2
 }
 const player = new Player()
+worker.addEventListener('error', () => {
+  if (busy) fail('Não foi possível iniciar o leitor. Atualize a página e tente novamente.')
+})
 
 let pages = [] // the scanned pages: {png, url, width, height, text}
 let score = null
 let selected = null // id of the selected note
 let midi = '' // base64, kept current for the MIDI download
+let busy = false
 let started = 0 // when the current scan began
 
 // For tests and the curious: the current score from the console.
@@ -30,14 +34,17 @@ window.sheetscan = { get xml() { return score?.xml }, seconds: null, bridge: nul
 // ---------- scanning ----------
 
 async function scan(files) {
-  if (!files.length) return
+  if (!files.length || busy) return
+  busy = true
+  $('unsupported').hidden = true
+  $('detail').textContent = ''
   show('busy')
-  progress('Preparing pages…')
+  progress('Preparando páginas…')
   $('thumbs').replaceChildren()
   try {
-    pages = await loadPages(files, (n) => progress(`Preparing page ${n}…`))
+    pages = await loadPages(files, (n) => progress(`Preparando página ${n}…`))
   } catch (e) {
-    return fail(`Could not read that file: ${e.message}`)
+    return fail(`Não foi possível ler o arquivo: ${e.message}`)
   }
   $('thumbs').replaceChildren(...pages.map((p) => Object.assign(new Image(), { src: p.url })))
   readText() // OCR runs beside the recognition
@@ -53,6 +60,7 @@ function progress(text, done, total) {
 }
 
 function fail(text) {
+  busy = false
   show('start')
   $('unsupported').hidden = false
   $('unsupported').textContent = text
@@ -61,19 +69,19 @@ function fail(text) {
 // What the recogniser logs, turned into a line for the user and a share of the page done.
 let reading = { page: 0, pages: 1, staves: 1 }
 const DETAILS = [
-  [/Starting Inference/, () => ['Finding staves and symbols…', 0.05]],
+  [/Starting Inference/, () => ['Localizando pautas e símbolos…', 0.05]],
   [/Systems after the repair of the layout: \[(.*)\]/, (m) => {
     reading.staves = m[1].split(',').reduce((sum, n) => sum + +n, 0) || 1
-    return [`Found ${m[1].split(',').length} systems`, 0.25]
+    return [`Sistemas encontrados: ${m[1].split(',').length}`, 0.25]
   }],
-  [/Running TrOmr inference on staff image (\d+)/, (m) => [`Reading staff ${+m[1] + 1} of ${reading.staves}…`, 0.25 + (0.75 * m[1]) / reading.staves]],
-  [/page (\d+) skipped/, (m) => [`Page ${m[1]} has no music, skipped`, 1]],
+  [/Running TrOmr inference on staff image (\d+)/, (m) => [`Lendo pauta ${+m[1] + 1} de ${reading.staves}…`, 0.25 + (0.75 * m[1]) / reading.staves]],
+  [/page (\d+) skipped/, (m) => [`Página ${m[1]} ignorada: sem notação musical`, 1]],
 ]
 
 worker.onmessage = async ({ data }) => {
   if (data.type === 'status') {
     progress(data.text, data.done, data.total)
-    if (/Reading page/.test(data.text)) {
+    if (/^Lendo página/.test(data.text)) {
       reading = { page: data.done, pages: data.total, staves: 1 }
       ;[...$('thumbs').children].forEach((img, i) => (img.className = i < data.done ? 'done' : i === data.done ? 'now' : ''))
     }
@@ -88,21 +96,27 @@ worker.onmessage = async ({ data }) => {
   } else if (data.type === 'error') fail(data.text)
   else if (data.type === 'result') {
     Object.assign(window.sheetscan, { seconds: Math.round((performance.now() - started) / 100) / 10, bridge: data.bridge })
-    await open(data.xml)
+    try { await open(data.xml) } catch (e) { fail(`Não foi possível abrir a partitura: ${e.message}`) }
+    finally { busy = false }
   }
 }
 
 /** The text of every page: a PDF brings it along, images are read by OCR (begun on load). */
 function readText() {
-  for (const page of pages) page.words ??= page.text.length ? page.text : ocr(page).catch(() => [])
+  for (const page of pages) page.words ??= page.text.length ? page.text
+    : import.meta.env.VITE_SUEPRA_SELF_HOSTED === '1' ? [] : ocr(page).catch(() => [])
   return Promise.all(pages.map((p) => p.words))
 }
 
 async function open(xml) {
   score = new Score(xml)
   selected = null
-  progress('Reading text…', 1, 1)
-  annotate(score.doc, (await readText()).map(tokens))
+  progress('Lendo o texto…', 1, 1)
+  const words = await Promise.race([
+    readText(),
+    new Promise((resolve) => setTimeout(() => resolve(pages.map(() => [])), 6000)),
+  ])
+  annotate(score.doc, words.map(tokens))
   $('title').value = score.title
   $('scan').replaceChildren(...pages.map(scanPage))
   show('work')
@@ -170,7 +184,7 @@ function select(id, reveal = false) {
     marker.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
   for (const button of $('inspector').querySelectorAll('button')) button.disabled = !selected
-  $('hint').textContent = selected ? '' : 'Click a note to edit it. ← → move between notes.'
+  $('hint').textContent = selected ? '' : 'Toque numa nota para editar. Use ← → para navegar.'
 }
 
 $('score').onclick = (e) => {
@@ -233,7 +247,7 @@ const KEYS = {
 for (let i = 0; i < 6; i++) KEYS[i + 1] = () => edit('duration', i)
 
 document.addEventListener('keydown', (e) => {
-  if (document.body.dataset.view !== 'work' || e.target.matches('input')) return
+  if (document.body.dataset.view !== 'work' || e.defaultPrevented || e.target.closest('input, select, textarea, button, a, [contenteditable=true]')) return
   const action = KEYS[e.key] ?? KEYS[e.key.toLowerCase()]
   if (action && action(e) !== false) e.preventDefault()
 })
@@ -244,7 +258,7 @@ function togglePlay() {
   if (player.playing) return player.stop()
   const pane = $('score')
   let shown = []
-  $('play').textContent = '■ Stop'
+  $('play').textContent = '■ Parar'
   player.play(
     player.notes.find((n) => n.id === selected)?.t ?? 0,
     (ids) => {
@@ -257,11 +271,15 @@ function togglePlay() {
     },
     () => {
       shown.forEach((el) => el.classList.remove('playing'))
-      $('play').textContent = '▶ Play'
+      $('play').textContent = '▶ Tocar'
     },
   )
 }
 $('play').onclick = togglePlay
+$('instrument').onchange = (e) => {
+  player.stop()
+  player.instrument = e.target.value
+}
 $('bpm').onchange = async (e) => {
   player.stop()
   score.tempo = Math.min(Math.max(Math.round(e.target.value) || 120, 20), 400)
@@ -275,7 +293,7 @@ function download(name, type, content) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30_000) // revoking at once cancels the download in some browsers
 }
-const fileName = () => (score.title.trim() || 'score').replace(/[\\/:*?"<>|]+/g, '_')
+const fileName = () => (score.title.trim() || 'partitura').replace(/[\\/:*?"<>|]+/g, '_')
 $('save-xml').onclick = () => download(`${fileName()}.musicxml`, 'application/vnd.recordare.musicxml+xml', score.xml)
 $('save-midi').onclick = () => download(`${fileName()}.mid`, 'audio/midi', Uint8Array.from(atob(midi), (c) => c.charCodeAt(0)))
 $('again').onclick = () => {
@@ -283,12 +301,30 @@ $('again').onclick = () => {
   show('start')
 }
 $('toggle-scan').onclick = () => {
-  document.body.classList.toggle('no-scan')
+  const hidden = document.body.classList.toggle('no-scan')
+  $('toggle-scan').setAttribute('aria-pressed', String(!hidden))
   if (score) draw()
 }
 
-$('files').onchange = (e) => scan([...e.target.files])
-$('sample').onclick = async () => scan([new File([await (await fetch('sample.png')).blob()], 'sample.png')])
+$('drop').onclick = () => $('files').click()
+$('take-photo').onclick = () => $('camera').click()
+for (const id of ['files', 'camera']) {
+  $(id).onchange = (e) => {
+    const files = [...e.target.files]
+    e.target.value = ''
+    scan(files)
+  }
+}
+$('sample').onclick = async () => {
+  if (busy) return
+  try {
+    const response = await fetch('sample.png')
+    if (!response.ok) throw new Error(response.status)
+    scan([new File([await response.blob()], 'sample.png', { type: 'image/png' })])
+  } catch {
+    if (!busy) fail('Não foi possível carregar o exemplo. Tente importar um arquivo.')
+  }
+}
 addEventListener('dragover', (e) => (e.preventDefault(), document.body.classList.add('dragging')))
 addEventListener('dragleave', () => document.body.classList.remove('dragging'))
 addEventListener('drop', (e) => {
