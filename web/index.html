@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Turn scanned sheet music (PDF or photos) into editable MusicXML and MIDI, right in your browser." />
-    <title>Sheetscan – sheet music to MusicXML</title>
+    <meta name="description" content="Leia partituras em PDF ou foto, ouça as notas e exporte em MusicXML ou MIDI." />
+    <title>SUEPRA | Partituras para tocar</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎼</text></svg>" />
     <!-- Shared memory (threads, and the whole recogniser on Safari before 27) needs a
          cross-origin isolated page; a static host sends no such headers, so a service
@@ -16,78 +16,75 @@
   </head>
   <body data-view="start">
     <header>
-      <a class="brand" href="./">Sheetscan</a>
+      <a class="brand" href="./">SUEPRA</a>
       <div class="tools">
-        <button id="play" title="Play / stop (Space)">▶ Play</button>
-        <label class="tempo" title="Tempo in quarter notes per minute. Read from the page if it states one; change it to play slower or faster.">♩ = <input id="bpm" type="number" min="20" max="400" step="1" inputmode="numeric" /></label>
+        <button id="play" title="Tocar ou parar (espaço)">▶ Tocar</button>
+        <label class="tempo" title="Altere o andamento em batidas por minuto (BPM).">♩ = <input id="bpm" aria-label="Andamento em BPM" type="number" min="20" max="400" step="1" inputmode="numeric" /></label>
+        <label class="instrument">Timbre <select id="instrument"><option value="triangle">Suave</option><option value="sine">Flauta</option><option value="brass">Trompete</option></select></label>
         <span class="gap"></span>
-        <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
-        <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
+        <button id="undo" title="Desfazer (Ctrl+Z)">Desfazer</button>
+        <button id="redo" title="Refazer (Ctrl+Y)">Refazer</button>
         <span class="gap"></span>
-        <input id="title" type="text" placeholder="Title" aria-label="Title" />
+        <input id="title" type="text" placeholder="Título" aria-label="Título" />
         <span class="grow"></span>
-        <button id="toggle-scan" title="Show or hide the original pages">Original</button>
-        <button id="save-xml" class="primary" title="For Finale, Sibelius, capella, MuseScore, Dorico…">Download MusicXML</button>
+        <button id="toggle-scan" aria-pressed="true" title="Mostrar ou ocultar as páginas originais">Original</button>
+        <button id="save-xml" class="primary" title="For Finale, Sibelius, capella, MuseScore, Dorico…">Baixar MusicXML</button>
         <button id="save-midi">MIDI</button>
-        <button id="again">New scan</button>
+        <button id="again">Nova leitura</button>
       </div>
     </header>
 
     <main>
-      <section id="start">
-        <label id="drop">
-          <input id="files" type="file" accept="application/pdf,image/*" multiple hidden />
-          <strong>Drop sheet music here</strong>
-          <span>PDF, scans or phone photos — or click to choose files</span>
-        </label>
-        <button id="sample">Try a sample page (Bach chorale)</button>
+      <section id="start" aria-labelledby="start-title">
+        <div class="intro"><p class="eyebrow">ESTUDO DE PARTITURAS</p><h1 id="start-title">Da partitura<br />ao som.</h1><p>Importe uma partitura, confira as notas e ouça no seu ritmo.</p></div>
+        <button id="drop" type="button"><strong>Escolher arquivos</strong><span>PDF ou imagens · ou arraste para cá</span></button>
+        <input id="files" type="file" accept="application/pdf,image/*" multiple hidden />
+        <input id="camera" type="file" accept="image/*" capture="environment" hidden />
+        <div class="start-actions"><button id="take-photo">Tirar foto</button><button id="sample">Testar com exemplo</button></div>
         <p class="notes">
-          You get an editable score to check against the original, play back, correct, and download as
-          MusicXML (Finale, Sibelius, capella, MuseScore, Dorico) or MIDI.<br />
-          Everything runs on your device; your music is not uploaded. The first scan downloads the
-          recognition models (about 150 MB, kept for next time).
+          Sua partitura fica no aparelho. A primeira leitura baixa cerca de 150 MB de modelos; use Wi-Fi se puder.
         </p>
-        <p id="unsupported" class="error" hidden></p>
+        <p id="unsupported" class="error" role="alert" hidden></p>
         <p class="notes credits">
-          Free software (AGPL-3.0): <a href="https://github.com/dsalex1/sheetscan">source and accuracy tests</a>.
-          Recognition by <a href="https://github.com/liebharc/homr">homr</a>, engraving by
+          Software livre (AGPL-3.0): <a href="https://github.com/diogosalomao/sheetscan">código do SUEPRA</a>, a partir do <a href="https://github.com/dsalex1/sheetscan">Sheetscan</a>.
+          Leitura por <a href="https://github.com/liebharc/homr">homr</a>, notação por
           <a href="https://www.verovio.org">Verovio</a>.
         </p>
       </section>
 
       <section id="busy">
         <div class="progress"><div id="bar"></div></div>
-        <p id="status">Starting…</p>
+        <p id="status" role="status">Iniciando…</p>
         <p id="detail"></p>
         <div id="thumbs"></div>
       </section>
 
       <section id="work">
-        <div id="scan" aria-label="Original pages"></div>
-        <div id="score" aria-label="Recognised score" tabindex="0"></div>
+        <div id="scan" aria-label="Páginas originais"></div>
+        <div id="score" aria-label="Partitura reconhecida" tabindex="0"></div>
       </section>
     </main>
 
     <footer id="inspector">
-      <span class="group" title="Pitch (↑ ↓, with Shift an octave)">
+      <span class="group" title="Altura (↑ ↓, com Shift uma oitava)">
         <button data-do="move" data-arg="1">↑</button><button data-do="move" data-arg="-1">↓</button>
         <button data-do="move" data-arg="7">8va ↑</button><button data-do="move" data-arg="-7">8va ↓</button>
       </span>
-      <span class="group" title="Accidental (+, -, N)">
+      <span class="group" title="Acidente (+, -, N)">
         <button data-do="alter" data-arg="1">♯</button><button data-do="alter" data-arg="-1">♭</button><button data-do="alter" data-arg="0">♮</button>
       </span>
-      <span class="group" title="Note value (1–6, . for a dot)">
+      <span class="group" title="Duração (1–6, . para ponto)">
         <button data-do="duration" data-arg="0">1</button><button data-do="duration" data-arg="1">½</button>
         <button data-do="duration" data-arg="2">¼</button><button data-do="duration" data-arg="3">⅛</button>
         <button data-do="duration" data-arg="4">1⁄16</button><button data-do="duration" data-arg="5">1⁄32</button>
-        <button data-do="dot">dot</button>
+        <button data-do="dot">Ponto</button>
       </span>
       <span class="group">
-        <button data-do="rest" title="Note ↔ rest (R)">rest</button>
-        <button data-do="add" title="Add a note to the chord (A)">+ note</button>
-        <button data-do="remove" title="Delete (Del)">delete</button>
+        <button data-do="rest" title="Nota ↔ pausa (R)">Pausa</button>
+        <button data-do="add" title="Adicionar nota ao acorde (A)">+ Nota</button>
+        <button data-do="remove" title="Excluir (Del)">Excluir</button>
       </span>
-      <span id="hint">Click a note to edit it. ← → move between notes.</span>
+      <span id="hint">Toque numa nota para editar. Use ← → para navegar.</span>
     </footer>
     <script type="module" src="/src/main.js"></script>
   </body>
